@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
@@ -11,7 +12,7 @@ namespace Chat2API.Providers;
 /// GLM (Zhipu Qingyan) Provider Adapter
 /// Implements GLM web API protocol
 /// </summary>
-public class GlmAdapter
+public class GlmAdapter : IProviderAdapter
 {
     private const string GlmApiBase = "https://chatglm.cn/chatglm";
     private const string DefaultAssistantId = "65940acff94777010aa6b796";
@@ -155,7 +156,74 @@ public class GlmAdapter
     }
 
     /// <summary>
-    /// Forward chat completion request to GLM API
+    /// Forward chat completion request to GLM API (interface method)
+    /// </summary>
+    public async Task<HttpResponseMessage> ChatCompletionAsync(Core.ChatCompletionRequest request)
+    {
+        var startTime = (int)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        try
+        {
+            var accessToken = await AcquireTokenAsync();
+            
+            using var client = CreateHttpClient();
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", $"Bearer {accessToken}");
+            
+            // Build GLM specific request
+            var glmRequest = BuildGlmRequest(request);
+            
+            var content = new StringContent(
+                System.Text.Json.JsonSerializer.Serialize(glmRequest),
+                Encoding.UTF8,
+                "application/json");
+
+            var endpoint = request.Stream == true 
+                ? $"{GlmApiBase}/backend-api/assistant/stream"
+                : $"{GlmApiBase}/backend-api/assistant/chat";
+
+            var response = await client.PostAsync(endpoint, content);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return response;
+            }
+
+            if (request.Stream == true)
+            {
+                // For streaming, return the original response
+                return response;
+            }
+            else
+            {
+                var responseContent = await response.Content.ReadAsStringAsync();
+                var openAiResponse = TransformResponse(responseContent, request.Model);
+                
+                // Return transformed response
+                return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        System.Text.Json.JsonSerializer.Serialize(openAiResponse),
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[GLM] Error: {ex.Message}");
+            var errorResponse = new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError);
+            errorResponse.Content = new StringContent(ex.Message);
+            return errorResponse;
+        }
+    }
+
+    public async Task<bool> DeleteAllChatsAsync()
+    {
+        // GLM may not support bulk delete, implement based on API
+        return true;
+    }
+
+    /// <summary>
+    /// Forward chat completion request to GLM API (legacy method)
     /// </summary>
     public async Task<Core.ForwardResult> ForwardAsync(
         Core.ChatCompletionRequest request,

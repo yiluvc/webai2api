@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Chat2API.Core;
 
@@ -10,7 +11,7 @@ namespace Chat2API.Providers;
 /// DeepSeek Provider Adapter
 /// Implements DeepSeek web API protocol
 /// </summary>
-public class DeepSeekAdapter
+public class DeepSeekAdapter : IProviderAdapter
 {
     private const string DeepSeekApiBase = "https://chat.deepseek.com/api";
     
@@ -140,6 +141,66 @@ public class DeepSeekAdapter
 
     /// <summary>
     /// Forward chat completion request to DeepSeek API
+    /// </summary>
+    public async Task<HttpResponseMessage> ChatCompletionAsync(ChatCompletionRequest request)
+    {
+        var startTime = (int)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        try
+        {
+            var accessToken = await AcquireTokenAsync();
+            
+            using var client = CreateHttpClient();
+            
+            // Build DeepSeek specific request
+            var deepSeekRequest = BuildDeepSeekRequest(request);
+            
+            var content = new StringContent(
+                System.Text.Json.JsonSerializer.Serialize(deepSeekRequest),
+                System.Text.Encoding.UTF8,
+                "application/json");
+
+            var response = await client.PostAsync(
+                $"{DeepSeekApiBase}/v0/chat/completion",
+                content);
+
+            var latency = (int)(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - startTime);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return response;
+            }
+
+            var responseContent = await response.Content.ReadAsStringAsync();
+            
+            // Transform response to OpenAI format
+            var openAiResponse = TransformResponse(responseContent, request.Model);
+            
+            // Create new response with transformed body
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    System.Text.Json.JsonSerializer.Serialize(openAiResponse),
+                    System.Text.Encoding.UTF8,
+                    "application/json")
+            };
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DeepSeek] Error: {ex.Message}");
+            var errorResponse = new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError);
+            errorResponse.Content = new StringContent(ex.Message);
+            return errorResponse;
+        }
+    }
+
+    public async Task<bool> DeleteAllChatsAsync()
+    {
+        // DeepSeek may not support bulk delete, implement based on API
+        return true;
+    }
+
+    /// <summary>
+    /// Forward chat completion request to DeepSeek API (legacy method)
     /// </summary>
     public async Task<ForwardResult> ForwardAsync(
         ChatCompletionRequest request, 

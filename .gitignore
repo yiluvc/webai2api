@@ -13,45 +13,24 @@ obj/
 
 # Dependencies
 packages/
-nuget/
-.nuget/
+node_modules/
+vendor/
 
 # Logs
 *.log
-**/logs/
 
 # Environment
 .env
 .env.local
 .env.*
 
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
 # OS generated files
 .DS_Store
 Thumbs.db
-desktop.ini
-
-# IDE
-.vs/
-.idea/
-*.userprefs
-*.user
-*.suo
-*.userosscache
-*.sln.docstates
-
-# Testing
-TestResults/
-coverage/
-
-# Temporary files
-*.tmp
-*.temp
-*.bak
-*.cache
-
-# Configuration specific to the project
-**/bin/
-**/obj/
-**/Debug/
-**/Release/
 ```
