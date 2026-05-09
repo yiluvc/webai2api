@@ -5,53 +5,39 @@ obj/
 *.dll
 *.exe
 *.pdb
-*.so
-*.dylib
-*.jar
-*.war
-*.class
+*.nupkg
+**/Debug/
+**/Release/
 
 # Dependencies
 packages/
-nuget/
-.nuget/
+node_modules/
+vendor/
 
 # Logs
 *.log
-**/logs/
 
 # Environment
 .env
 .env.local
-.env.*
+*.env.*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
 
 # OS generated files
 .DS_Store
 Thumbs.db
-desktop.ini
 
-# IDE
-.vs/
-.idea/
-*.userprefs
-*.user
-*.suo
-*.userosscache
-*.sln.docstates
-
-# Testing
-TestResults/
+# Test and coverage
 coverage/
+htmlcov/
+*.coverage
 
 # Temporary files
 *.tmp
-*.temp
-*.bak
-*.cache
-
-# Configuration specific to the project
-**/bin/
-**/obj/
-**/Debug/
-**/Release/
+temp/
 ```
