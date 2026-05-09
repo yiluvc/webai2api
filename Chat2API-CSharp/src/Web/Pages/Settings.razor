@@ -1,0 +1,348 @@
+@page "/settings"
+@using Chat2API.Core
+@inject StorageManager StorageManager
+@rendermode InteractiveServer
+
+<PageTitle>Settings - Chat2API</PageTitle>
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1><i class="bi bi-gear"></i> Settings</h1>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-8">
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">General Settings</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Server Name</label>
+                        <input type="text" class="form-control" @bind="config.ServerName" />
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Listen Address</label>
+                        <input type="text" class="form-control" @bind="config.ListenAddress" />
+                        <small class="text-muted">Example: http://localhost:5000</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">API Key (for client authentication)</label>
+                        <input type="password" class="form-control" @bind="config.ApiKey" />
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" @bind="config.RequireAdminAuth" />
+                        <label class="form-check-label">Require Admin Authentication</label>
+                    </div>
+
+                    @if (config.RequireAdminAuth)
+                    {
+                        <div class="mb-3">
+                            <label class="form-label">Admin Users (comma-separated)</label>
+                            <textarea class="form-control" rows="3" @bind="adminUsersText"></textarea>
+                            <small class="text-muted">Enter admin usernames, separated by commas</small>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">Load Balancing Settings</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Load Balance Strategy</label>
+                        <select class="form-select" @bind="config.LoadBalanceStrategy">
+                            <option value="RoundRobin">Round Robin</option>
+                            <option value="LeastUsed">Least Used</option>
+                            <option value="Random">Random</option>
+                            <option value="Priority">Priority Based</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Retry Count</label>
+                        <input type="number" class="form-control" @bind="config.RetryCount" min="0" max="10" />
+                        <small class="text-muted">Number of retries on failure</small>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" @bind="config.EnableAutoFailover" />
+                        <label class="form-check-label">Enable Auto Failover</label>
+                        <small class="text-muted d-block">Automatically switch to backup accounts on failure</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Account Failure Threshold</label>
+                        <input type="number" class="form-control" @bind="config.FailureThreshold" min="1" max="100" />
+                        <small class="text-muted">Mark account as failed after this many consecutive failures</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">Logging Settings</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Log Level</label>
+                        <select class="form-select" @bind="config.LogLevel">
+                            <option value="Debug">Debug</option>
+                            <option value="Information">Information</option>
+                            <option value="Warning">Warning</option>
+                            <option value="Error">Error</option>
+                            <option value="None">None</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Max Log Entries</label>
+                        <input type="number" class="form-control" @bind="config.MaxLogEntries" min="100" max="100000" />
+                        <small class="text-muted">Maximum number of log entries to keep in memory</small>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" @bind="config.LogRequestBodies" />
+                        <label class="form-check-label">Log Request/Response Bodies</label>
+                        <small class="text-muted d-block">May expose sensitive data, use with caution</small>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" @bind="config.LogStreamingRequests" />
+                        <label class="form-check-label">Log Streaming Requests</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">Rate Limiting</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Requests Per Minute (per IP)</label>
+                        <input type="number" class="form-control" @bind="config.RateLimitPerMinute" min="0" />
+                        <small class="text-muted">Set to 0 to disable rate limiting</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Requests Per Day (per Account)</label>
+                        <input type="number" class="form-control" @bind="config.DailyLimitPerAccount" min="0" />
+                        <small class="text-muted">Set to 0 for unlimited</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="alert alert-warning">
+                <i class="bi bi-exclamation-triangle"></i> Remember to save your changes!
+            </div>
+
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary" @onclick="SaveSettings" disabled="@isSaving">
+                    @if (isSaving)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                    }
+                    Save Settings
+                </button>
+                <button class="btn btn-outline-secondary" @onclick="ResetSettings">
+                    Reset to Defaults
+                </button>
+                <button class="btn btn-outline-danger" @onclick="ShowResetAllConfirm">
+                    Reset All Data
+                </button>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card mb-4">
+                <div class="card-header bg-info text-white">
+                    <h5 class="mb-0">System Information</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <strong>Version:</strong>
+                        <div>1.0.0</div>
+                    </div>
+                    <div class="mb-3">
+                        <strong>Uptime:</strong>
+                        <div>@uptime</div>
+                    </div>
+                    <div class="mb-3">
+                        <strong>Data Directory:</strong>
+                        <div class="small">@dataDirectory</div>
+                    </div>
+                    <div class="mb-3">
+                        <strong>Providers:</strong>
+                        <div>@providerCount</div>
+                    </div>
+                    <div class="mb-3">
+                        <strong>Accounts:</strong>
+                        <div>@accountCount</div>
+                    </div>
+                    <div class="mb-3">
+                        <strong>Total Requests:</strong>
+                        <div>@totalRequests</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">Quick Actions</h5>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-outline-primary w-100 mb-2" @onclick="ClearLogs">
+                        <i class="bi bi-trash"></i> Clear Logs
+                    </button>
+                    <button class="btn btn-outline-primary w-100 mb-2" @onclick="ExportConfig">
+                        <i class="bi bi-download"></i> Export Configuration
+                    </button>
+                    <button class="btn btn-outline-primary w-100" @onclick="ImportConfig">
+                        <i class="bi bi-upload"></i> Import Configuration
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private AppConfig config = new();
+    private string adminUsersText = "";
+    private bool isSaving;
+    private string uptime = "";
+    private string dataDirectory = "";
+    private int providerCount;
+    private int accountCount;
+    private long totalRequests;
+    private DateTime startTime = DateTime.UtcNow;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSettings();
+        UpdateSystemInfo();
+        
+        // Start timer for uptime
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1));
+                UpdateUptime();
+            }
+        });
+    }
+
+    private async Task LoadSettings()
+    {
+        config = await StorageManager.GetConfigAsync();
+        adminUsersText = config.AdminUsers != null && config.AdminUsers.Any()
+            ? string.Join(", ", config.AdminUsers)
+            : "";
+    }
+
+    private void UpdateSystemInfo()
+    {
+        dataDirectory = StorageManager.DataDirectory;
+        var providers = StorageManager.GetProviders();
+        providerCount = providers.Count();
+        
+        var accounts = StorageManager.GetAllAccounts();
+        accountCount = accounts.Count();
+        totalRequests = accounts.Sum(a => a.RequestCount);
+        
+        UpdateUptime();
+    }
+
+    private void UpdateUptime()
+    {
+        var span = DateTime.UtcNow - startTime;
+        uptime = $"{span.Days}d {span.Hours}h {span.Minutes}m {span.Seconds}s";
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SaveSettings()
+    {
+        isSaving = true;
+        StateHasChanged();
+
+        try
+        {
+            // Parse admin users
+            if (!string.IsNullOrWhiteSpace(adminUsersText))
+            {
+                config.AdminUsers = adminUsersText
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim())
+                    .ToArray();
+            }
+            else
+            {
+                config.AdminUsers = Array.Empty<string>();
+            }
+
+            await StorageManager.SaveConfigAsync(config);
+            
+            // Show success message
+            // TODO: Use toast notification
+        }
+        catch (Exception ex)
+        {
+            // Show error message
+            Console.WriteLine($"Failed to save settings: {ex.Message}");
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ResetSettings()
+    {
+        config = new AppConfig();
+        adminUsersText = "";
+        await SaveSettings();
+    }
+
+    private void ShowResetAllConfirm()
+    {
+        // TODO: Show confirmation modal
+        if (Confirm("Are you sure you want to reset ALL data? This will delete all providers, accounts, and settings!"))
+        {
+            // StorageManager.ResetAll();
+            // Navigation.NavigateTo("/");
+        }
+    }
+
+    private async Task ClearLogs()
+    {
+        // StorageManager.ClearLogs();
+        await Task.CompletedTask;
+    }
+
+    private async Task ExportConfig()
+    {
+        // TODO: Export configuration to file
+        await Task.CompletedTask;
+    }
+
+    private async Task ImportConfig()
+    {
+        // TODO: Import configuration from file
+        await Task.CompletedTask;
+    }
+
+    private bool Confirm(string message)
+    {
+        return true; // Simple confirmation
+    }
+}
