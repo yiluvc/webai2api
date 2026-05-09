@@ -31,7 +31,34 @@ public class QwenAdapter : IProviderAdapter
     {
         _provider = provider;
         _account = account;
-        _ticket = account.Credentials?.Ticket ?? account.Credentials?.Token ?? "";
+        
+        // Get ticket from credentials dictionary (key is case-insensitive)
+        _ticket = "";
+        if (account.Credentials != null)
+        {
+            // Try common key variations for ticket
+            foreach (var key in new[] { "Ticket", "ticket", "TICKET" })
+            {
+                if (account.Credentials.TryGetValue(key, out var ticketValue) && !string.IsNullOrEmpty(ticketValue))
+                {
+                    _ticket = ticketValue;
+                    break;
+                }
+            }
+            
+            // Fallback to Token if Ticket not found
+            if (string.IsNullOrEmpty(_ticket))
+            {
+                foreach (var key in new[] { "Token", "token", "TOKEN" })
+                {
+                    if (account.Credentials.TryGetValue(key, out var tokenValue) && !string.IsNullOrEmpty(tokenValue))
+                    {
+                        _ticket = tokenValue;
+                        break;
+                    }
+                }
+            }
+        }
         
         _httpClient = new HttpClient
         {

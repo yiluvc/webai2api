@@ -31,7 +31,7 @@ public class PerplexityAdapter : IProviderAdapter
     {
         _provider = provider;
         _account = account;
-        _sessionToken = account.Credentials?.SessionToken ?? account.Credentials?.Token ?? "";
+        _sessionToken = GetCredentialValue(account.Credentials, "SessionToken") ?? GetCredentialValue(account.Credentials, "Token") ?? "";
         
         _httpClient = new HttpClient
         {
@@ -39,6 +39,19 @@ public class PerplexityAdapter : IProviderAdapter
         };
         
         SetupDefaultHeaders();
+    }
+
+    private static string? GetCredentialValue(Dictionary<string, string>? creds, string key)
+    {
+        if (creds == null) return null;
+        // Try exact match first, then case-insensitive
+        if (creds.TryGetValue(key, out var value)) return value;
+        foreach (var kvp in creds)
+        {
+            if (kvp.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+                return kvp.Value;
+        }
+        return null;
     }
 
     private void SetupDefaultHeaders()

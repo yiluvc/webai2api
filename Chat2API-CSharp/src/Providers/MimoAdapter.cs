@@ -35,9 +35,9 @@ public class MimoAdapter : IProviderAdapter
         _account = account;
         
         var creds = account.Credentials;
-        _serviceToken = creds?.ServiceToken ?? "";
-        _userId = creds?.UserId ?? "";
-        _phToken = creds?.PhToken ?? "";
+        _serviceToken = GetCredentialValue(creds, "ServiceToken");
+        _userId = GetCredentialValue(creds, "UserId");
+        _phToken = GetCredentialValue(creds, "PhToken");
         
         _httpClient = new HttpClient
         {
@@ -45,6 +45,19 @@ public class MimoAdapter : IProviderAdapter
         };
         
         SetupDefaultHeaders();
+    }
+
+    private static string GetCredentialValue(Dictionary<string, string>? creds, string key)
+    {
+        if (creds == null) return "";
+        // Try exact match first, then case-insensitive
+        if (creds.TryGetValue(key, out var value)) return value;
+        foreach (var kvp in creds)
+        {
+            if (kvp.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+                return kvp.Value;
+        }
+        return "";
     }
 
     private void SetupDefaultHeaders()

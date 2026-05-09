@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Chat2API.Core;
 
@@ -10,7 +11,7 @@ namespace Chat2API.Providers;
 /// DeepSeek Provider Adapter
 /// Implements DeepSeek web API protocol
 /// </summary>
-public class DeepSeekAdapter
+public class DeepSeekAdapter : IProviderAdapter
 {
     private const string DeepSeekApiBase = "https://chat.deepseek.com/api";
     
@@ -46,6 +47,43 @@ public class DeepSeekAdapter
         _token = account.Credentials.TryGetValue("token", out var token) ? token : 
                  account.Credentials.TryGetValue("apiKey", out var apiKey) ? apiKey :
                  account.Credentials.TryGetValue("refreshToken", out var refreshToken) ? refreshToken : "";
+    }
+
+    public async Task<HttpResponseMessage> ChatCompletionAsync(ChatCompletionRequest request)
+    {
+        var startTime = (int)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var result = await ForwardAsync(request, startTime);
+        
+        if (result.Success && result.Body != null)
+        {
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    System.Text.Json.JsonSerializer.Serialize(result.Body),
+                    Encoding.UTF8,
+                    "application/json")
+            };
+            return response;
+        }
+        else if (result.Success && result.Stream != null)
+        {
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StreamContent(result.Stream)
+            };
+            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/event-stream");
+            return response;
+        }
+        else
+        {
+            throw new Exception(result.Error ?? "Forward failed");
+        }
+    }
+
+    public async Task<bool> DeleteAllChatsAsync()
+    {
+        // DeepSeek doesn't support bulk delete
+        return true;
     }
 
     public static bool IsDeepSeekProvider(Provider provider)
@@ -235,7 +273,7 @@ public class DeepSeekAdapter
                 {
                     Name = t.Function.Name,
                     Description = t.Function.Description,
-                    Parameters = t.Function.Parameters
+                    Parameters = t.Function.Parameters ?? default(JsonElement)
                 }
             }).ToList(),
             ToolChoice = request.ToolChoice switch
@@ -265,7 +303,7 @@ public class DeepSeekAdapter
             Created = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             Model = requestedModel,
             Choices = new List<ChatCompletionChoice>(),
-            Usage = new Usage
+            Usage = new UsageInfo
             {
                 PromptTokens = 0,
                 CompletionTokens = 0,
@@ -328,7 +366,7 @@ public class DeepSeekAdapter
     {
         public string Name { get; set; } = "";
         public string? Description { get; set; }
-        public Dictionary<string, object>? Parameters { get; set; }
+        public JsonElement Parameters { get; set; }
     }
 
     private class DeepSeekToolChoice

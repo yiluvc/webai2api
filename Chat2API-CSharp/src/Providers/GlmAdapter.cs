@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
+using Chat2API.Core;
 
 namespace Chat2API.Providers;
 
@@ -11,7 +13,7 @@ namespace Chat2API.Providers;
 /// GLM (Zhipu Qingyan) Provider Adapter
 /// Implements GLM web API protocol
 /// </summary>
-public class GlmAdapter
+public class GlmAdapter : IProviderAdapter
 {
     private const string GlmApiBase = "https://chatglm.cn/chatglm";
     private const string DefaultAssistantId = "65940acff94777010aa6b796";
@@ -44,16 +46,58 @@ public class GlmAdapter
         ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0",
     };
 
-    private readonly Core.Provider _provider;
-    private readonly Core.Account _account;
+    private readonly Provider _provider;
+    private readonly Account _account;
 
-    public GlmAdapter(Core.Provider provider, Core.Account account)
+    public GlmAdapter(Provider provider, Account account)
     {
         _provider = provider;
         _account = account;
     }
 
-    public static bool IsGlmProvider(Core.Provider provider)
+    public async Task<HttpResponseMessage> ChatCompletionAsync(ChatCompletionRequest request)
+    {
+        // Wrap existing ForwardAsync logic to match IProviderAdapter interface
+        var startTime = (int)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var result = await ForwardAsync(request, startTime);
+        
+        if (result.Success && result.Body != null)
+        {
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    System.Text.Json.JsonSerializer.Serialize(result.Body),
+                    Encoding.UTF8,
+                    "application/json")
+            };
+            return response;
+        }
+        else if (result.Success && result.Stream != null)
+        {
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StreamContent(result.Stream)
+            };
+            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/event-stream");
+            return response;
+        }
+        else
+        {
+            var response = new HttpResponseMessage((System.Net.HttpStatusCode)(result.Status ?? 500))
+            {
+                ReasonPhrase = result.Error ?? "Unknown error"
+            };
+            throw new Exception(result.Error ?? "Forward failed");
+        }
+    }
+
+    public async Task<bool> DeleteAllChatsAsync()
+    {
+        // GLM doesn't support bulk delete
+        return true;
+    }
+
+    public static bool IsGlmProvider(Provider provider)
     {
         return provider.Id == "glm" || 
                provider.ApiEndpoint.Contains("chatglm.cn", StringComparison.OrdinalIgnoreCase);
@@ -157,8 +201,8 @@ public class GlmAdapter
     /// <summary>
     /// Forward chat completion request to GLM API
     /// </summary>
-    public async Task<Core.ForwardResult> ForwardAsync(
-        Core.ChatCompletionRequest request,
+    public async Task<ForwardResult> ForwardAsync(
+        ChatCompletionRequest request,
         int startTime)
     {
         try
@@ -186,7 +230,7 @@ public class GlmAdapter
 
             if (!response.IsSuccessStatusCode)
             {
-                return new Core.ForwardResult
+                return new ForwardResult
                 {
                     Success = false,
                     Status = (int)response.StatusCode,
@@ -199,7 +243,7 @@ public class GlmAdapter
             {
                 // Return stream for SSE
                 var stream = await response.Content.ReadAsStreamAsync();
-                return new Core.ForwardResult
+                return new ForwardResult
                 {
                     Success = true,
                     Status = 200,
@@ -213,7 +257,7 @@ public class GlmAdapter
                 var responseContent = await response.Content.ReadAsStringAsync();
                 var openAiResponse = TransformResponse(responseContent, request.Model);
 
-                return new Core.ForwardResult
+                return new ForwardResult
                 {
                     Success = true,
                     Status = 200,
@@ -225,7 +269,7 @@ public class GlmAdapter
         catch (Exception ex)
         {
             Console.WriteLine($"[GLM] Error: {ex.Message}");
-            return new Core.ForwardResult
+            return new ForwardResult
             {
                 Success = false,
                 Error = ex.Message,
@@ -234,7 +278,7 @@ public class GlmAdapter
         }
     }
 
-    private GlmChatRequest BuildGlmRequest(Core.ChatCompletionRequest request)
+    private GlmChatRequest BuildGlmRequest(ChatCompletionRequest request)
     {
         var messages = request.Messages.Select(m => new GlmMessage
         {
@@ -269,24 +313,24 @@ public class GlmAdapter
                 {
                     Name = t.Function.Name,
                     Description = t.Function.Description,
-                    Parameters = t.Function.Parameters
+                    Parameters = t.Function.Parameters ?? default(JsonElement)
                 }
             }).ToList(),
             ToolChoice = request.ToolChoice
         };
     }
 
-    private Core.ChatCompletionResponse TransformResponse(string glmResponse, string requestedModel)
+    private ChatCompletionResponse TransformResponse(string glmResponse, string requestedModel)
     {
         // Transform GLM response to OpenAI format
-        return new Core.ChatCompletionResponse
+        return new ChatCompletionResponse
         {
             Id = $"chatcmpl-{Guid.NewGuid():N}",
             Object = "chat.completion",
             Created = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             Model = requestedModel,
-            Choices = new List<Core.ChatCompletionChoice>(),
-            Usage = new Core.UsageInfo
+            Choices = new List<ChatCompletionChoice>(),
+            Usage = new UsageInfo
             {
                 PromptTokens = 0,
                 CompletionTokens = 0,

@@ -34,8 +34,8 @@ public class MiniMaxAdapter : IProviderAdapter
         _account = account;
         
         var creds = account.Credentials;
-        _token = creds?.Token ?? creds?.ApiKey ?? "";
-        _realUserId = creds?.RealUserId;
+        _token = GetCredentialValue(creds, "Token") ?? GetCredentialValue(creds, "ApiKey") ?? "";
+        _realUserId = GetCredentialValue(creds, "RealUserId");
         
         // Parse token format: "realUserID+JWTtoken"
         if (_token.Contains("+"))
@@ -54,6 +54,19 @@ public class MiniMaxAdapter : IProviderAdapter
         };
         
         SetupDefaultHeaders();
+    }
+
+    private static string? GetCredentialValue(Dictionary<string, string>? creds, string key)
+    {
+        if (creds == null) return null;
+        // Try exact match first, then case-insensitive
+        if (creds.TryGetValue(key, out var value)) return value;
+        foreach (var kvp in creds)
+        {
+            if (kvp.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+                return kvp.Value;
+        }
+        return null;
     }
 
     private void SetupDefaultHeaders()
