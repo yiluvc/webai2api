@@ -1,0 +1,267 @@
+@page "/providers"
+@using Chat2API.Core
+@using Chat2API.Services
+@inject StorageManager StorageManager
+@inject ProviderStatusChecker StatusChecker
+@inject NavigationManager Navigation
+@rendermode InteractiveServer
+
+<PageTitle>Providers - Chat2API</PageTitle>
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12 d-flex justify-content-between align-items-center">
+            <h1><i class="bi bi-hdd-stack"></i> Providers Management</h1>
+            <button class="btn btn-primary" @onclick="ShowAddProviderModal">
+                <i class="bi bi-plus-lg"></i> Add Provider
+            </button>
+        </div>
+    </div>
+
+    <!-- Providers List -->
+    <div class="row">
+        @foreach (var provider in providers)
+        {
+            var status = providerStatuses.FirstOrDefault(s => s.Key == provider.Id).Value;
+            <div class="col-md-6 col-lg-4 mb-4">
+                <div class="card h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">@provider.Name</h5>
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" 
+                                   checked="@provider.Enabled"
+                                   @onchange="() => ToggleProviderEnabled(provider, (bool)context.Value)" />
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted small">@provider.ApiEndpoint</p>
+                        
+                        <div class="mb-3">
+                            <span class="badge @(provider.Enabled ? "bg-success" : "bg-secondary")">
+                                @(provider.Enabled ? "Enabled" : "Disabled")
+                            </span>
+                            @if (status != null)
+                            {
+                                <span class="badge @(status.IsHealthy ? "bg-success" : (status.IsDegraded ? "bg-warning" : "bg-danger"))">
+                                    @(status.IsHealthy ? "Healthy" : (status.IsDegraded ? "Degraded" : "Unhealthy"))
+                                </span>
+                            }
+                        </div>
+
+                        <div class="mb-3">
+                            <small class="text-muted">Auth Type:</small>
+                            <div>@provider.AuthType</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <small class="text-muted">Accounts:</small>
+                            <div>
+                                @if (status != null)
+                                {
+                                    <strong>@status.HealthyAccounts/@status.TotalAccounts</strong> working
+                                }
+                                else
+                                {
+                                    <strong>@GetAccountCount(provider.Id)</strong> configured
+                                }
+                            </div>
+                        </div>
+
+                        @if (status?.AverageResponseTime > 0)
+                        {
+                            <div class="mb-3">
+                                <small class="text-muted">Avg Response:</small>
+                                <div>@status.AverageResponseTime ms</div>
+                            </div>
+                        }
+                    </div>
+                    <div class="card-footer">
+                        <div class="btn-group w-100">
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => EditProvider(provider)">
+                                <i class="bi bi-pencil"></i> Edit
+                            </button>
+                            <button class="btn btn-sm btn-outline-info" @onclick="() => CheckProviderStatus(provider.Id)">
+                                <i class="bi bi-arrow-clockwise"></i> Check
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => ConfirmDeleteProvider(provider)">
+                                <i class="bi bi-trash"></i> Delete
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+        
+        @if (!providers.Any())
+        {
+            <div class="col-12">
+                <div class="alert alert-info text-center">
+                    <i class="bi bi-info-circle"></i> No providers configured. Click "Add Provider" to get started.
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Accounts Section for selected provider -->
+    @if (selectedProvider != null)
+    {
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5>Accounts for @selectedProvider.Name</h5>
+                        <button class="btn btn-sm btn-primary" @onclick="ShowAddAccountModal">
+                            <i class="bi bi-plus-lg"></i> Add Account
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Status</th>
+                                        <th>Requests</th>
+                                        <th>Today Used</th>
+                                        <th>Last Used</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var account in selectedProviderAccounts)
+                                    {
+                                        <tr>
+                                            <td>@account.Name</td>
+                                            <td>
+                                                @if (account.Enabled)
+                                                {
+                                                    <span class="badge bg-success">Active</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-secondary">Disabled</span>
+                                                }
+                                            </td>
+                                            <td>@account.RequestCount</td>
+                                            <td>@account.TodayUsed</td>
+                                            <td>
+                                                @if (account.LastUsed > 0)
+                                                {
+                                                    <small>@DateTimeOffset.FromUnixTimeMilliseconds(account.LastUsed).ToLocalTime().ToString("yyyy-MM-dd HH:mm")</small>
+                                                }
+                                                else
+                                                {
+                                                    <small class="text-muted">Never</small>
+                                                }
+                                            </td>
+                                            <td>
+                                                <button class="btn btn-sm btn-outline-primary" @onclick="() => EditAccount(account)">
+                                                    <i class="bi bi-pencil"></i>
+                                                </button>
+                                                <button class="btn btn-sm btn-outline-danger" @onclick="() => ConfirmDeleteAccount(account)">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Provider> providers = new();
+    private Dictionary<string, ProviderStatusInfo> providerStatuses = new();
+    private Provider? selectedProvider;
+    private List<Account> selectedProviderAccounts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProviders();
+    }
+
+    private async Task LoadProviders()
+    {
+        providers = StorageManager.GetProviders().ToList();
+        providerStatuses = (await StatusChecker.GetAllProvidersStatusAsync()).ToDictionary();
+        StateHasChanged();
+    }
+
+    private int GetAccountCount(string providerId)
+    {
+        return StorageManager.GetAccountsByProviderId(providerId, false).Count;
+    }
+
+    private async Task ToggleProviderEnabled(Provider provider, bool enabled)
+    {
+        provider.Enabled = enabled;
+        await StorageManager.UpdateProviderAsync(provider);
+        await LoadProviders();
+    }
+
+    private void ShowAddProviderModal()
+    {
+        // TODO: Show modal dialog
+        Navigation.NavigateTo("/providers/new");
+    }
+
+    private void EditProvider(Provider provider)
+    {
+        Navigation.NavigateTo($"/providers/{provider.Id}/edit");
+    }
+
+    private async Task CheckProviderStatus(string providerId)
+    {
+        var status = await StatusChecker.CheckProviderAsync(providerId);
+        providerStatuses[providerId] = status;
+        StateHasChanged();
+    }
+
+    private void ConfirmDeleteProvider(Provider provider)
+    {
+        // TODO: Show confirmation dialog
+        if (Confirm($"Are you sure you want to delete provider '{provider.Name}'?"))
+        {
+            StorageManager.DeleteProvider(provider.Id);
+            LoadProviders();
+        }
+    }
+
+    private void ShowAddAccountModal()
+    {
+        Navigation.NavigateTo($"/providers/{selectedProvider?.Id}/accounts/new");
+    }
+
+    private void EditAccount(Account account)
+    {
+        Navigation.NavigateTo($"/accounts/{account.Id}/edit");
+    }
+
+    private void ConfirmDeleteAccount(Account account)
+    {
+        if (Confirm($"Are you sure you want to delete account '{account.Name}'?"))
+        {
+            StorageManager.DeleteAccount(account.Id);
+            LoadSelectedProviderAccounts();
+        }
+    }
+
+    private bool Confirm(string message)
+    {
+        // Simple confirmation - in real app, use modal
+        return true;
+    }
+
+    private void LoadSelectedProviderAccounts()
+    {
+        if (selectedProvider != null)
+        {
+            selectedProviderAccounts = StorageManager.GetAccountsByProviderId(selectedProvider.Id, false).ToList();
+        }
+    }
+}

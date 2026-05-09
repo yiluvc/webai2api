@@ -1,0 +1,267 @@
+@page "/"
+@using Chat2API.Core
+@using Chat2API.Services
+@inject StorageManager StorageManager
+@inject ProviderStatusChecker StatusChecker
+@rendermode InteractiveServer
+
+<PageTitle>Dashboard - Chat2API</PageTitle>
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1><i class="bi bi-speedometer2"></i> Dashboard</h1>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card bg-primary text-white h-100">
+                <div class="card-body">
+                    <h5 class="card-title">Providers</h5>
+                    <h2>@providerCount</h2>
+                    <p class="card-text"><small>@enabledCount enabled</small></p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-success text-white h-100">
+                <div class="card-body">
+                    <h5 class="card-title">Accounts</h5>
+                    <h2>@accountCount</h2>
+                    <p class="card-text"><small>@activeAccounts active today</small></p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-info text-white h-100">
+                <div class="card-body">
+                    <h5 class="card-title">Requests Today</h5>
+                    <h2>@todayRequests</h2>
+                    <p class="card-text"><small>@successRate success rate</small></p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-warning text-dark h-100">
+                <div class="card-body">
+                    <h5 class="card-title">Failed Requests</h5>
+                    <h2>@failedRequests</h2>
+                    <p class="card-text"><small>Last 24 hours</small></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Provider Status -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Provider Status</h5>
+                    <button class="btn btn-sm btn-outline-primary" @onclick="RefreshStatus">
+                        <i class="bi bi-arrow-clockwise"></i> Refresh
+                    </button>
+                </div>
+                <div class="card-body">
+                    @if (providerStatuses.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Provider</th>
+                                        <th>Status</th>
+                                        <th>Accounts</th>
+                                        <th>Response Time</th>
+                                        <th>Last Check</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var status in providerStatuses)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <strong>@status.ProviderName</strong>
+                                                <br />
+                                                <small class="text-muted">@status.ProviderId</small>
+                                            </td>
+                                            <td>
+                                                @if (status.IsHealthy)
+                                                {
+                                                    <span class="badge bg-success">Healthy</span>
+                                                }
+                                                else if (status.IsDegraded)
+                                                {
+                                                    <span class="badge bg-warning">Degraded</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-danger">Unhealthy</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @status.TotalAccounts total
+                                                <br />
+                                                <small class="text-success">@status.HealthyAccounts working</small>
+                                            </td>
+                                            <td>@status.AverageResponseTime ms</td>
+                                            <td>
+                                                @if (status.LastCheck.HasValue)
+                                                {
+                                                    <small>@status.LastCheck.Value.ToLocalTime().ToString("HH:mm:ss")</small>
+                                                }
+                                                else
+                                                {
+                                                    <small class="text-muted">Never</small>
+                                                }
+                                            </td>
+                                            <td>
+                                                <button class="btn btn-sm btn-outline-primary" 
+                                                        @onclick="() => CheckProviderStatus(status.ProviderId)">
+                                                    Check
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted text-center">No providers configured</p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">Recent Activity</h5>
+                </div>
+                <div class="card-body">
+                    @if (recentLogs.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Time</th>
+                                        <th>Model</th>
+                                        <th>Provider</th>
+                                        <th>Status</th>
+                                        <th>Duration</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var log in recentLogs)
+                                    {
+                                        <tr>
+                                            <td>@log.Timestamp.ToLocalTime().ToString("HH:mm:ss")</td>
+                                            <td>@log.Model</td>
+                                            <td>@log.ProviderName</td>
+                                            <td>
+                                                @if (log.IsSuccess)
+                                                {
+                                                    <span class="badge bg-success">Success</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-danger">Failed</span>
+                                                }
+                                            </td>
+                                            <td>@log.DurationMs ms</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted text-center">No recent activity</p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private int providerCount;
+    private int enabledCount;
+    private int accountCount;
+    private int activeAccounts;
+    private int todayRequests;
+    private string successRate = "0%";
+    private int failedRequests;
+    
+    private List<ProviderStatusInfo> providerStatuses = new();
+    private List<RequestLog> recentLogs = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardData();
+    }
+
+    private async Task LoadDashboardData()
+    {
+        var providers = StorageManager.GetProviders();
+        providerCount = providers.Count();
+        enabledCount = providers.Count(p => p.Enabled);
+
+        var accounts = StorageManager.GetAllAccounts();
+        accountCount = accounts.Count();
+        activeAccounts = accounts.Count(a => a.TodayUsed > 0);
+
+        // Calculate request statistics
+        todayRequests = accounts.Sum(a => a.TodayUsed);
+        var totalRequests = accounts.Sum(a => a.RequestCount);
+        var failedCount = accounts.Sum(a => a.FailureCount);
+        
+        if (totalRequests > 0)
+        {
+            var successCount = totalRequests - failedCount;
+            successRate = $"{(double)successCount / totalRequests * 100:F1}%";
+        }
+
+        failedRequests = failedCount;
+
+        // Load provider statuses
+        await RefreshStatus();
+
+        // Load recent logs (last 10)
+        recentLogs = StorageManager.GetRecentLogs(10).ToList();
+    }
+
+    private async Task RefreshStatus()
+    {
+        providerStatuses = new List<ProviderStatusInfo>();
+        
+        foreach (var provider in StorageManager.GetProviders())
+        {
+            var status = await StatusChecker.GetProviderStatusAsync(provider.Id);
+            providerStatuses.Add(status);
+        }
+    }
+
+    private async Task CheckProviderStatus(string providerId)
+    {
+        var status = await StatusChecker.CheckProviderAsync(providerId);
+        var existing = providerStatuses.FirstOrDefault(s => s.ProviderId == providerId);
+        if (existing != null)
+        {
+            providerStatuses.Remove(existing);
+            providerStatuses.Add(status);
+        }
+        
+        StateHasChanged();
+    }
+}
